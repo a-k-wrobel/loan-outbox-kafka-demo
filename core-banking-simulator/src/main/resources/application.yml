@@ -1,0 +1,32 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: core-banking-simulator
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/bank_db?currentSchema=core_schema
+    username: bank_user
+    password: bank_password
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        "[default_schema]": core_schema
+        "[format_sql]": true
+    show-sql: true
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: core-banking-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        "[spring.json.trusted.packages]": "com.adwr.*"
+        "[spring.json.value.default.type]": com.adwr.core_banking_simulator.dto.DisbursementEvent
