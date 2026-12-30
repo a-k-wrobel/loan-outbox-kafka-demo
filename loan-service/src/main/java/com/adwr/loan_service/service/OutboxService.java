@@ -2,15 +2,20 @@ package com.adwr.loan_service.service;
 
 import java.util.concurrent.TimeUnit;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import com.adwr.loan_service.domain.OutboxEvent;
+import com.adwr.loan_service.domain.OutboxStatus;
 import com.adwr.loan_service.repository.OutboxEventRepository;
 
 @Service
 public class OutboxService {
+
+    private static final Logger log = LoggerFactory.getLogger(OutboxService.class);
 
     private final OutboxEventRepository eventRepository;
     private final KafkaTemplate<String, String> template;
@@ -23,15 +28,27 @@ public class OutboxService {
     @Scheduled(fixedDelay = 3000)
     public void scheduleOutboxEvent() {
         for (OutboxEvent event : eventRepository.claimNextBatch()) {
+            log.info("Claimed outbox event for publishing: eventId={}, loanId={}", event.getId(), event.getLoanId());
             try {
                 template.send("loan-disbursements", event.getLoanId().toString(), event.getPayload()).get(5, TimeUnit.SECONDS);
-                eventRepository.markAsSent(event.getId());
+                eventRepository.updateStatus(event.getId(), OutboxStatus.SENT);
+                log.info("Published outbox event: eventId={}, loanId={}", event.getId(), event.getLoanId());
             } catch (Exception e) {
-                eventRepository.rollback(event.getId());
+                eventRepository.updateStatus(event.getId(), OutboxStatus.NEW);
+                log.error("Failed to publish outbox event; status reset to NEW: eventId={}, loanId={}",
+                        event.getId(), event.getLoanId(), e);
             }
 
         }
 
+    }
+
+    @Scheduled(fixedRate = 300_000)
+    public void requeueStaleProcessingEvents() {
+        int requeued = eventRepository.requeueStaleProcessingEvents();
+        if (requeued > 0) {
+            log.warn("Requeued stale outbox events: count={}", requeued);
+        }
     }
 
 }

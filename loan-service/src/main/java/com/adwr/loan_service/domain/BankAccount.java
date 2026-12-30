@@ -8,7 +8,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "bank_account", schema = "loan_schema")
@@ -26,10 +25,6 @@ public class BankAccount {
 
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal balance;
-
-    @Version
-    @Column(nullable = false)
-    private Long version;
 
     protected BankAccount() {
     }
@@ -58,9 +53,5 @@ public class BankAccount {
 
     public void setBalance(BigDecimal balance) {
         this.balance = balance;
-    }
-
-    public Long getVersion() {
-        return version;
     }
 }

@@ -14,14 +14,14 @@ CREATE TABLE loan_schema.bank_account (
 );
 
 -- Loan agreement (id = loan_id)
--- Invariant: available_limit + reserved_limit + disbursed_amount = total granted loan
+-- Settled-state invariant (no pending reservations):
+-- available_limit + reserved_limit + disbursed_amount = total granted loan
 CREATE TABLE loan_schema.loans (
     id BIGSERIAL PRIMARY KEY,
     bank_account_id BIGINT NOT NULL REFERENCES loan_schema.bank_account(id),
     available_limit NUMERIC(15, 2) NOT NULL DEFAULT 0.00,
     reserved_limit NUMERIC(15, 2) NOT NULL DEFAULT 0.00,
-    disbursed_amount NUMERIC(15, 2) NOT NULL DEFAULT 0.00,
-    version BIGINT NOT NULL DEFAULT 0
+    disbursed_amount NUMERIC(15, 2) NOT NULL DEFAULT 0.00
 );
 
 -- Transactions linked directly to loan_id
@@ -30,7 +30,6 @@ CREATE TABLE loan_schema.transactions (
     transaction_id VARCHAR(64) NOT NULL UNIQUE, -- Idempotency-Key
     loan_id BIGINT NOT NULL REFERENCES loan_schema.loans(id),
     amount NUMERIC(15, 2) NOT NULL,
-    operation_type VARCHAR(30) NOT NULL,
     status VARCHAR(20) NOT NULL                 -- PENDING, CLOSED, FAILED, COMPENSATED
 );
 
@@ -41,6 +40,23 @@ CREATE TABLE loan_schema.transaction_failures (
     reason TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE loan_schema.outbox_events (
+    id UUID PRIMARY KEY,
+    loan_id BIGINT NOT NULL,
+    payload TEXT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'NEW', -- NEW, PROCESSING, SENT, FAILED
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    processing_started_at TIMESTAMP
+);
+
+ALTER TABLE loan_schema.outbox_events
+    ADD COLUMN IF NOT EXISTS processing_started_at TIMESTAMP;
+
+CREATE INDEX idx_outbox_status_created ON loan_schema.outbox_events(status, created_at);
+CREATE INDEX idx_outbox_processing_started
+    ON loan_schema.outbox_events(processing_started_at)
+    WHERE status = 'PROCESSING';
 
 -- =====================================================================
 -- SERVICE 2: core-banking-simulator (core_schema)
@@ -65,12 +81,12 @@ INSERT INTO loan_schema.bank_account (first_name, last_name, balance) VALUES
     ('Michael', 'Brown', 850.00);
 
 -- 2. Loan agreements (IDs: 1, 2, 3, 4)
-INSERT INTO loan_schema.loans (bank_account_id, available_limit, reserved_limit, disbursed_amount, version) VALUES
+INSERT INTO loan_schema.loans (bank_account_id, available_limit, reserved_limit, disbursed_amount) VALUES
     -- Loan 1 (John Smith): total 1000.00 (ideal for concurrency tests 5x 300.00 & failure test 666.00)
-    (1, 1000.00, 0.00, 0.00, 0),
+    (1, 1000.00, 0.00, 0.00),
     -- Loan 2 (John Smith): total 7000.00, already disbursed 2000.00 (tests Kafka partitioning by loan_id)
-    (1, 5000.00, 0.00, 2000.00, 0),
+    (1, 5000.00, 0.00, 2000.00),
     -- Loan 3 (Emily Johnson): total 25000.00 (high corporate credit limit)
-    (2, 25000.00, 0.00, 0.00, 0),
+    (2, 25000.00, 0.00, 0.00),
     -- Loan 4 (Michael Brown): total 1000.00, already disbursed 850.00 (quick insufficient funds test)
-    (3, 150.00, 0.00, 850.00, 0);
+    (3, 150.00, 0.00, 850.00);
