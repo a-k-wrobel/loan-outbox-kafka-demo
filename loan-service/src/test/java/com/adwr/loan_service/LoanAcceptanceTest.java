@@ -22,9 +22,12 @@ import com.adwr.loan_service.domain.OutboxEvent;
 import com.adwr.loan_service.domain.OutboxStatus;
 import com.adwr.loan_service.domain.TransactionStatus;
 import com.adwr.loan_service.event.DisbursementRequestedEvent;
+import com.adwr.loan_service.event.DisbursementResultEvent;
+import com.adwr.loan_service.repository.BankAccountRepository;
 import com.adwr.loan_service.repository.LoanRepository;
 import com.adwr.loan_service.repository.OutboxEventRepository;
 import com.adwr.loan_service.repository.TransactionRepository;
+import com.adwr.loan_service.service.LoanService;
 
 import jakarta.persistence.EntityManager;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,7 +45,13 @@ class LoanAcceptanceTest {
     private LoanRepository loanRepository;
 
     @Autowired
+    private BankAccountRepository bankAccountRepository;
+
+    @Autowired
     private TransactionRepository transactionRepository;
+
+    @Autowired
+    private LoanService loanService;
 
     @Autowired
     private OutboxEventRepository outboxEventRepository;
@@ -117,6 +126,70 @@ class LoanAcceptanceTest {
                     .content(jsonBody))
                     .andExpect(status().isBadRequest());
         }
+    }
+
+    @Test
+    void shouldRejectBlankIdempotencyKey() throws Exception {
+        mockMvc.perform(post("/api/loans/1/disburse")
+                .header("Idempotency-Key", "")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"accountId": 1, "withdrawAmount": 1}
+                        """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldSettleSuccessfulDisbursementAndIgnoreDuplicateResult() throws Exception {
+        String txId = UUID.randomUUID().toString();
+        mockMvc.perform(post("/api/loans/1/disburse")
+                .header("Idempotency-Key", txId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"accountId": 1, "withdrawAmount": 100.00}
+                        """))
+                .andExpect(status().is2xxSuccessful());
+        var result = new DisbursementResultEvent(txId, 1L, true, null);
+
+        loanService.processDisbursementResult(result);
+        loanService.processDisbursementResult(result);
+
+        entityManager.flush();
+        entityManager.clear();
+        var loan = loanRepository.findById(1L).orElseThrow();
+        var transaction = transactionRepository.findByTransactionId(txId).orElseThrow();
+        var bankAccount = bankAccountRepository.findById(1L).orElseThrow();
+        assertEquals(0, new BigDecimal("1000.00").compareTo(loan.getTotalCreditLimit()));
+        assertEquals(0, new BigDecimal("900.00").compareTo(loan.getAvailableLimit()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(loan.getReservedLimit()));
+        assertEquals(0, new BigDecimal("100.00").compareTo(loan.getDisbursedAmount()));
+        assertEquals(0, new BigDecimal("5100.00").compareTo(bankAccount.getBalance()));
+        assertEquals(TransactionStatus.CLOSED, transaction.getStatus());
+    }
+
+    @Test
+    void shouldReleaseReservationWhenDisbursementFails() throws Exception {
+        String txId = UUID.randomUUID().toString();
+        mockMvc.perform(post("/api/loans/1/disburse")
+                .header("Idempotency-Key", txId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"accountId": 1, "withdrawAmount": 100.00}
+                        """))
+                .andExpect(status().is2xxSuccessful());
+
+        loanService.rejectTransaction(new DisbursementResultEvent(txId, 1L, false, "transfer rejected"));
+
+        entityManager.flush();
+        entityManager.clear();
+        var loan = loanRepository.findById(1L).orElseThrow();
+        var transaction = transactionRepository.findByTransactionId(txId).orElseThrow();
+        var bankAccount = bankAccountRepository.findById(1L).orElseThrow();
+        assertEquals(0, new BigDecimal("1000.00").compareTo(loan.getAvailableLimit()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(loan.getReservedLimit()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(loan.getDisbursedAmount()));
+        assertEquals(0, new BigDecimal("5000.00").compareTo(bankAccount.getBalance()));
+        assertEquals(TransactionStatus.COMPENSATED, transaction.getStatus());
     }
 
     @Test

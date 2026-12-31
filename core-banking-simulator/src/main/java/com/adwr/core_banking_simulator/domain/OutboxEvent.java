@@ -1,4 +1,4 @@
-package com.adwr.domain;
+package com.adwr.core_banking_simulator.domain;
 
 import java.time.LocalDateTime;
 import java.util.UUID;

@@ -8,8 +8,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.adwr.core_banking_simulator.domain.OutboxEvent;
 import com.adwr.core_banking_simulator.repository.OutboxEventRepository;
-import com.adwr.domain.OutboxEvent;
 
 @SpringBootTest
 class CoreBankingSimulatorApplicationTests {

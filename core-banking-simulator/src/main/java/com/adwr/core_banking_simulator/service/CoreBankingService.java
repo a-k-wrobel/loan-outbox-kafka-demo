@@ -5,12 +5,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.adwr.core_banking_simulator.domain.AccountTransfer;
+import com.adwr.core_banking_simulator.domain.OutboxEvent;
 import com.adwr.core_banking_simulator.event.DisbursementRequestedEvent;
 import com.adwr.core_banking_simulator.event.DisbursementResultEvent;
 import com.adwr.core_banking_simulator.repository.AccountTransferRepository;
 import com.adwr.core_banking_simulator.repository.OutboxEventRepository;
-import com.adwr.domain.AccountTransfer;
-import com.adwr.domain.OutboxEvent;
 
 import tools.jackson.databind.ObjectMapper;
 

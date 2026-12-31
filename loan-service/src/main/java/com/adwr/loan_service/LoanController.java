@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 
 import com.adwr.loan_service.dto.Disburse;
 import com.adwr.loan_service.dto.DisburseRequest;
@@ -30,7 +31,8 @@ public class LoanController {
 
     @PostMapping("/{loanId}/disburse")
     public ResponseEntity<Void> disburse(
-            @RequestHeader("Idempotency-Key") String transactionId, @PathVariable("loanId") Long loanId,
+            @NotBlank @RequestHeader("Idempotency-Key") String transactionId,
+            @PathVariable("loanId") Long loanId,
             @Valid @RequestBody DisburseRequest disburse) {
         log.info("Received disbursement request: transactionId={}, loanId={}, accountId={}, amount={}",
                 transactionId, loanId, disburse.accountId(), disburse.withdrawAmount());

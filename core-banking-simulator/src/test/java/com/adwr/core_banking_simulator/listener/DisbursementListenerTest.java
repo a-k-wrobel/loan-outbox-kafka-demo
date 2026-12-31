@@ -12,11 +12,11 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import com.adwr.core_banking_simulator.domain.OutboxEvent;
 import com.adwr.core_banking_simulator.event.DisbursementRequestedEvent;
 import com.adwr.core_banking_simulator.event.DisbursementResultEvent;
 import com.adwr.core_banking_simulator.repository.OutboxEventRepository;
 import com.adwr.core_banking_simulator.service.CoreBankingService;
-import com.adwr.domain.OutboxEvent;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;

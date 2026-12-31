@@ -9,8 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.adwr.domain.OutboxEvent;
-import com.adwr.domain.OutboxStatus;
+import com.adwr.core_banking_simulator.domain.OutboxEvent;
+import com.adwr.core_banking_simulator.domain.OutboxStatus;
 
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> {
 

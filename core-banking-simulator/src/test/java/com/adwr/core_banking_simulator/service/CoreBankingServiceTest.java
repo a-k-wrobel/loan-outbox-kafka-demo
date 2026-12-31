@@ -12,10 +12,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
+import com.adwr.core_banking_simulator.domain.AccountTransfer;
 import com.adwr.core_banking_simulator.event.DisbursementRequestedEvent;
 import com.adwr.core_banking_simulator.repository.AccountTransferRepository;
 import com.adwr.core_banking_simulator.repository.OutboxEventRepository;
-import com.adwr.domain.AccountTransfer;
 
 import tools.jackson.databind.ObjectMapper;
 

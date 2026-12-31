@@ -14,11 +14,13 @@ CREATE TABLE loan_schema.bank_account (
 );
 
 -- Loan agreement (id = loan_id)
--- Settled-state invariant (no pending reservations):
--- available_limit + reserved_limit + disbursed_amount = total granted loan
+-- total_credit_limit is the original loan limit.
+-- available_limit includes amounts reserved for pending disbursements.
+-- total_credit_limit = available_limit + disbursed_amount.
 CREATE TABLE loan_schema.loans (
     id BIGSERIAL PRIMARY KEY,
     bank_account_id BIGINT NOT NULL REFERENCES loan_schema.bank_account(id),
+    total_credit_limit NUMERIC(15, 2) NOT NULL,
     available_limit NUMERIC(15, 2) NOT NULL DEFAULT 0.00,
     reserved_limit NUMERIC(15, 2) NOT NULL DEFAULT 0.00,
     disbursed_amount NUMERIC(15, 2) NOT NULL DEFAULT 0.00
@@ -90,12 +92,12 @@ INSERT INTO loan_schema.bank_account (first_name, last_name, balance) VALUES
     ('Michael', 'Brown', 850.00);
 
 -- 2. Loan agreements (IDs: 1, 2, 3, 4)
-INSERT INTO loan_schema.loans (bank_account_id, available_limit, reserved_limit, disbursed_amount) VALUES
+INSERT INTO loan_schema.loans (bank_account_id, total_credit_limit, available_limit, reserved_limit, disbursed_amount) VALUES
     -- Loan 1 (John Smith): total 1000.00 (ideal for concurrency tests 5x 300.00 & failure test 666.00)
-    (1, 1000.00, 0.00, 0.00),
+    (1, 1000.00, 1000.00, 0.00, 0.00),
     -- Loan 2 (John Smith): total 7000.00, already disbursed 2000.00 (tests Kafka partitioning by loan_id)
-    (1, 5000.00, 0.00, 2000.00),
+    (1, 7000.00, 5000.00, 0.00, 2000.00),
     -- Loan 3 (Emily Johnson): total 25000.00 (high corporate credit limit)
-    (2, 25000.00, 0.00, 0.00),
+    (2, 25000.00, 25000.00, 0.00, 0.00),
     -- Loan 4 (Michael Brown): total 1000.00, already disbursed 850.00 (quick insufficient funds test)
-    (3, 150.00, 0.00, 850.00);
+    (3, 1000.00, 150.00, 0.00, 850.00);

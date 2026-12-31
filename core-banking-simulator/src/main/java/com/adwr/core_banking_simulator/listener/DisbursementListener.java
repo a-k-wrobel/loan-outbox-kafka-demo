@@ -11,12 +11,12 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import com.adwr.core_banking_simulator.domain.OutboxEvent;
 import com.adwr.core_banking_simulator.error.ValidationException;
 import com.adwr.core_banking_simulator.event.DisbursementRequestedEvent;
 import com.adwr.core_banking_simulator.event.DisbursementResultEvent;
 import com.adwr.core_banking_simulator.repository.OutboxEventRepository;
 import com.adwr.core_banking_simulator.service.CoreBankingService;
-import com.adwr.domain.OutboxEvent;
 
 import jakarta.validation.Validator;
 import tools.jackson.databind.ObjectMapper;
