@@ -13,7 +13,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     properties:
       hibernate:
         "[default_schema]": core_schema
@@ -26,7 +26,4 @@ spring:
       group-id: core-banking-group
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      properties:
-        "[spring.json.trusted.packages]": "com.adwr.*"
-        "[spring.json.value.default.type]": com.adwr.core_banking_simulator.dto.DisbursementEvent
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer

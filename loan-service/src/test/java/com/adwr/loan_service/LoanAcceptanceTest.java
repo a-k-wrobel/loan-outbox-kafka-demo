@@ -6,7 +6,6 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,11 +21,13 @@ import com.adwr.loan_service.domain.Loan;
 import com.adwr.loan_service.domain.OutboxEvent;
 import com.adwr.loan_service.domain.OutboxStatus;
 import com.adwr.loan_service.domain.TransactionStatus;
+import com.adwr.loan_service.event.DisbursementRequestedEvent;
 import com.adwr.loan_service.repository.LoanRepository;
 import com.adwr.loan_service.repository.OutboxEventRepository;
 import com.adwr.loan_service.repository.TransactionRepository;
 
 import jakarta.persistence.EntityManager;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -54,18 +55,18 @@ class LoanAcceptanceTest {
         String txId = UUID.randomUUID().toString();
         String jsonBody = """
                 {
-                    "accountId": 1,
+                    "accountId": 2,
                     "withdrawAmount": 200.00
                 }
                 """;
 
-        mockMvc.perform(post("/api/loans/1/disburse")
+        mockMvc.perform(post("/api/loans/3/disburse")
                 .header("Idempotency-Key", txId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonBody))
                 .andExpect(status().is2xxSuccessful());
 
-        mockMvc.perform(post("/api/loans/1/disburse")
+        mockMvc.perform(post("/api/loans/3/disburse")
                 .header("Idempotency-Key", txId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonBody))
@@ -74,18 +75,25 @@ class LoanAcceptanceTest {
         entityManager.flush();
         entityManager.clear();
 
-        Loan loan = loanRepository.findById(1L).orElseThrow();
+        Loan loan = loanRepository.findById(3L).orElseThrow();
         assertEquals(0, new BigDecimal("200.00").compareTo(loan.getReservedLimit()));
 
         var transaction = transactionRepository.findByTransactionId(txId).orElseThrow();
         assertEquals(TransactionStatus.PENDING, transaction.getStatus());
         assertEquals(0, new BigDecimal("200.00").compareTo(transaction.getAmount()));
 
-        var outboxEvents = outboxEventRepository.findAll();
+        var outboxEvents = outboxEventRepository.findAll().stream()
+                .filter(event -> event.getPayload().contains(txId))
+                .toList();
         assertEquals(1, outboxEvents.size());
-        assertEquals(1L, outboxEvents.getFirst().getLoanId());
+        assertEquals(3L, outboxEvents.getFirst().getLoanId());
         assertEquals(OutboxStatus.NEW, outboxEvents.getFirst().getStatus());
-        assertTrue(outboxEvents.getFirst().getPayload().contains(txId));
+        var event = JsonMapper.builder().build()
+                .readValue(outboxEvents.getFirst().getPayload(), DisbursementRequestedEvent.class);
+        assertEquals(txId, event.transactionId());
+        assertEquals(3L, event.loanId());
+        assertEquals(2L, event.bankAccountId());
+        assertEquals(0, new BigDecimal("200.00").compareTo(event.amount()));
     }
 
     @Test

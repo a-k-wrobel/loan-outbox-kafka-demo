@@ -5,5 +5,6 @@ import java.math.BigDecimal;
 public record DisbursementRequestedEvent(
         String transactionId,
         Long loanId,
+        Long bankAccountId,
         BigDecimal amount
         ) {}

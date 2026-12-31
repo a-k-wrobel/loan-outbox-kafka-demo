@@ -50,9 +50,6 @@ CREATE TABLE loan_schema.outbox_events (
     processing_started_at TIMESTAMP
 );
 
-ALTER TABLE loan_schema.outbox_events
-    ADD COLUMN IF NOT EXISTS processing_started_at TIMESTAMP;
-
 CREATE INDEX idx_outbox_status_created ON loan_schema.outbox_events(status, created_at);
 CREATE INDEX idx_outbox_processing_started
     ON loan_schema.outbox_events(processing_started_at)
@@ -65,9 +62,21 @@ CREATE INDEX idx_outbox_processing_started
 CREATE TABLE core_schema.account_transfers (
     id BIGSERIAL PRIMARY KEY,
     transaction_id VARCHAR(64) NOT NULL UNIQUE, -- Prevents duplicate booking
-    loan_id BIGINT NOT NULL,
+    bank_account_id BIGINT NOT NULL,
     amount NUMERIC(15, 2) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO core_schema.account_transfers (transaction_id, bank_account_id, amount)
+VALUES ('seed-transfer-001', 1, 50.00);
+
+CREATE TABLE core_schema.outbox_events (
+    id UUID PRIMARY KEY,
+    loan_id BIGINT NOT NULL,
+    payload TEXT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'NEW', -- NEW, PROCESSING, SENT, FAILED
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    processing_started_at TIMESTAMP
 );
 
 -- =====================================================================

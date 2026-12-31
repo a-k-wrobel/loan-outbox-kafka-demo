@@ -1,12 +1,9 @@
 package com.adwr.loan_service.service;
 
 import java.math.BigDecimal;
-import java.sql.PreparedStatement;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.ConnectionCallback;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.adwr.loan_service.domain.OutboxEvent;
@@ -33,17 +30,15 @@ public class LoanService {
     private final TransactionRepository transactionRepository;
     private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
-    private final JdbcTemplate jdbcTemplate;
 
     public LoanService(BankAccountRepository bankAccountRepository, LoanRepository loanPaymentRepository,
             TransactionRepository transactionRepository, OutboxEventRepository outboxEventRepository,
-            ObjectMapper objectMapper, JdbcTemplate jdbcTemplate) {
+            ObjectMapper objectMapper) {
         this.bankAccountRepository = bankAccountRepository;
         this.loanPaymentRepository = loanPaymentRepository;
         this.transactionRepository = transactionRepository;
         this.outboxEventRepository = outboxEventRepository;
         this.objectMapper = objectMapper;
-        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Transactional
@@ -56,7 +51,7 @@ public class LoanService {
                     disburse.transactionId(), disburse.loanId());
             throw new InvalidResourceException("Invalid amount.");
         }
-        lockIdempotencyKey(disburse.transactionId());
+        transactionRepository.lockIdempotencyKey(disburse.transactionId());
         if (returnIfDuplicate(disburse)) {
             log.info("Ignored duplicate disbursement: transactionId={}, loanId={}",
                     disburse.transactionId(), disburse.loanId());
@@ -86,17 +81,6 @@ public class LoanService {
 
     }
 
-    private void lockIdempotencyKey(String transactionId) {
-        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) {
-                statement.setString(1, transactionId);
-                statement.execute();
-            }
-            return null;
-        });
-    }
-
     private boolean returnIfDuplicate(Disburse request) {
         return transactionRepository.findByTransactionId(request.transactionId())
                 .map(existing -> {
@@ -116,7 +100,7 @@ public class LoanService {
 
     private String createPayload(Disburse disburse) {
         try {
-            return objectMapper.writeValueAsString(new DisbursementRequestedEvent(disburse.transactionId(), disburse.loanId(), disburse.withdrawAmount()));
+            return objectMapper.writeValueAsString(new DisbursementRequestedEvent(disburse.transactionId(), disburse.loanId(), disburse.accountId(), disburse.withdrawAmount()));
         } catch (Exception e) {
             log.error("Cannot create outbox payload: transactionId={}, loanId={}",
                     disburse.transactionId(), disburse.loanId(), e);

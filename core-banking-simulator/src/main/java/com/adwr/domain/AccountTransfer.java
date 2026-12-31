@@ -1,4 +1,4 @@
-package com.adwr.core_banking_simulator;
+package com.adwr.domain;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
