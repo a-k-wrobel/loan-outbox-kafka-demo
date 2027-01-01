@@ -72,6 +72,25 @@ class DisbursementListenerTest {
     }
 
     @Test
+    void deadLetterWithUnparseableEventFieldsQueuesRejectWhenIdsAreAvailable() {
+        var objectMapper = JsonMapper.builder().build();
+        try (var validatorFactory = Validation.buildDefaultValidatorFactory()) {
+            var coreBankingService = mock(CoreBankingService.class);
+            var listener = new DisbursementListener(
+                    objectMapper, validatorFactory.getValidator(), coreBankingService);
+
+            listener.onDisbursementDeadLetter(
+                    "42",
+                    """
+                    {"transactionId":"tx-42","loanId":42,"bankAccountId":7,"amount":"not-a-number"}
+                    """);
+
+            verify(coreBankingService).rejectDisbursementAfterRetries(
+                    "tx-42", 42L, "Disbursement payload could not be deserialized.");
+        }
+    }
+
+    @Test
     void deadLetterForMalformedPayloadCannotBeCorrelated() {
         var objectMapper = JsonMapper.builder().build();
         try (var validatorFactory = Validation.buildDefaultValidatorFactory()) {

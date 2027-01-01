@@ -13,7 +13,6 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
-import com.adwr.core_banking_simulator.domain.OutboxEvent;
 import com.adwr.core_banking_simulator.error.ValidationException;
 import com.adwr.core_banking_simulator.event.DisbursementRequestedEvent;
 import com.adwr.core_banking_simulator.service.CoreBankingService;
@@ -55,19 +54,23 @@ public class DisbursementListener {
     public void onDisbursementDeadLetter(
             @Header(KafkaHeaders.RECEIVED_KEY) String loanIdKey,
             @Payload String payload) {
-        var event = readDeadLetterEvent(loanIdKey, payload);
-        if (event == null) {
+        var deadLetterEvent = readDeadLetterEvent(loanIdKey, payload);
+        if (deadLetterEvent == null) {
             return;
         }
 
-        var violations = validator.validate(event);
-        var failureReason = violations.isEmpty()
-                ? "Disbursement processing failed after retries."
-                : violations.stream()
-                        .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
-                        .sorted()
-                        .collect(Collectors.joining("; "));
-        coreBankingService.rejectDisbursementAfterRetries(event.transactionId(), event.loanId(), failureReason);
+        var failureReason = deadLetterEvent.failureReason();
+        if (failureReason == null) {
+            var violations = validator.validate(deadLetterEvent.event());
+            failureReason = violations.isEmpty()
+                    ? "Disbursement processing failed after retries."
+                    : violations.stream()
+                            .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+                            .sorted()
+                            .collect(Collectors.joining("; "));
+        }
+        coreBankingService.rejectDisbursementAfterRetries(
+                deadLetterEvent.transactionId(), deadLetterEvent.loanId(), failureReason);
     }
 
     private DisbursementRequestedEvent obtainEvent(String payload) {
@@ -79,23 +82,54 @@ public class DisbursementListener {
         return event;
     }
 
-    private DisbursementRequestedEvent readDeadLetterEvent(String loanIdKey, String payload) {
+    private DeadLetterEvent readDeadLetterEvent(String loanIdKey, String payload) {
         try {
-            var event = objectMapper.readValue(payload, DisbursementRequestedEvent.class);
-            if (event.transactionId() == null || event.transactionId().isBlank()) {
+            var json = objectMapper.readTree(payload);
+            var transactionIdNode = json.get("transactionId");
+            if (transactionIdNode == null || !transactionIdNode.isTextual()
+                    || transactionIdNode.asText().isBlank()) {
                 log.error("Cannot correlate dead-letter disbursement with a transaction: loan key {}", loanIdKey);
                 return null;
             }
-            if (event.loanId() == null || !event.loanId().toString().equals(loanIdKey)) {
-                log.error("Cannot correlate dead-letter disbursement with loan key {}: payload loanId={}",
-                        loanIdKey, event.loanId());
+            var loanId = Long.valueOf(loanIdKey);
+            if (loanId <= 0) {
+                log.error("Cannot correlate dead-letter disbursement with invalid loan key {}", loanIdKey);
                 return null;
             }
-            return event;
+            var payloadLoanId = json.get("loanId");
+            if (payloadLoanId != null && payloadLoanId.isIntegralNumber()
+                    && payloadLoanId.canConvertToLong() && payloadLoanId.longValue() != loanId) {
+                log.error("Cannot correlate dead-letter disbursement with loan key {}: payload loanId={}",
+                        loanIdKey, payloadLoanId);
+                return null;
+            }
+            var transactionId = transactionIdNode.asText();
+            try {
+                var event = objectMapper.readValue(payload, DisbursementRequestedEvent.class);
+                return new DeadLetterEvent(transactionId, loanId, event, null);
+            } catch (JacksonException e) {
+                log.warn("Cannot deserialize dead-letter disbursement for transaction {}; emitting rejection",
+                        transactionId, e);
+                return new DeadLetterEvent(
+                        transactionId,
+                        loanId,
+                        null,
+                        "Disbursement payload could not be deserialized.");
+            }
         } catch (JacksonException e) {
             log.error("Cannot parse dead-letter disbursement for loan key {}; leaving it in the DLT",
                     loanIdKey, e);
             return null;
+        } catch (NumberFormatException e) {
+            log.error("Cannot correlate dead-letter disbursement with invalid loan key {}", loanIdKey, e);
+            return null;
         }
+    }
+
+    private record DeadLetterEvent(
+            String transactionId,
+            Long loanId,
+            DisbursementRequestedEvent event,
+            String failureReason) {
     }
 }

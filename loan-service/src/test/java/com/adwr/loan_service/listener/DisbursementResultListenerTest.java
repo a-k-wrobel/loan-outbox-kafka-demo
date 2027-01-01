@@ -1,11 +1,15 @@
 package com.adwr.loan_service.listener;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import org.junit.jupiter.api.Test;
 
+import com.adwr.loan_service.error.ValidationException;
 import com.adwr.loan_service.event.DisbursementResultEvent;
 import com.adwr.loan_service.service.LoanService;
 
@@ -30,7 +34,7 @@ class DisbursementResultListenerTest {
     }
 
     @Test
-    void rejectsInvalidResultWithoutCallingLoanService() throws Exception {
+    void throwsValidationExceptionForInvalidResult() throws Exception {
         var objectMapper = JsonMapper.builder().build();
         var loanService = mock(LoanService.class);
         try (var validatorFactory = Validation.buildDefaultValidatorFactory()) {
@@ -38,26 +42,32 @@ class DisbursementResultListenerTest {
                     objectMapper, validatorFactory.getValidator(), loanService);
             var event = new DisbursementResultEvent(" ", -1L, false, "transfer rejected");
 
-            listener.onDisbursementResult("42", objectMapper.writeValueAsString(event));
+            var exception = assertThrows(
+                    ValidationException.class,
+                    () -> listener.onDisbursementResult("42", objectMapper.writeValueAsString(event)));
 
+            assertEquals(event, exception.getEvent());
             verifyNoInteractions(loanService);
         }
     }
 
     @Test
-    void rejectsResultWithoutSuccessFlag() {
+    void throwsValidationExceptionWhenSuccessFlagIsMissing() {
         var objectMapper = JsonMapper.builder().build();
         var loanService = mock(LoanService.class);
         try (var validatorFactory = Validation.buildDefaultValidatorFactory()) {
             var listener = new DisbursementResultListener(
                     objectMapper, validatorFactory.getValidator(), loanService);
 
-            listener.onDisbursementResult(
-                    "42",
-                    """
-                    {"transactionId":"tx-1","loanId":42}
-                    """);
+            var exception = assertThrows(
+                    ValidationException.class,
+                    () -> listener.onDisbursementResult(
+                            "42",
+                            """
+                            {"transactionId":"tx-1","loanId":42}
+                            """));
 
+            assertNull(exception.getEvent().success());
             verifyNoInteractions(loanService);
         }
     }
