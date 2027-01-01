@@ -36,6 +36,16 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
         """, nativeQuery = true)
     List<OutboxEvent> claimNextBatch();
 
+    @Query(value = """
+        SELECT EXISTS (
+            SELECT 1
+            FROM core_schema.outbox_events
+            WHERE CAST(payload AS jsonb) ->> 'transactionId' = :transactionId
+              AND CAST(payload AS jsonb) ->> 'success' = 'false'
+        )
+        """, nativeQuery = true)
+    boolean existsFailureResult(@Param("transactionId") String transactionId);
+
     @Modifying(clearAutomatically = true)
     @Transactional
     @Query("UPDATE OutboxEvent e SET e.status = :status, e.processingStartedAt = null WHERE e.id = :id")

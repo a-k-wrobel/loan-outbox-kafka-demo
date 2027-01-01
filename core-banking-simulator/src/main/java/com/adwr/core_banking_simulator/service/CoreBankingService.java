@@ -45,4 +45,24 @@ public class CoreBankingService {
 
     }
 
+    @Transactional
+    public void rejectDisbursementAfterRetries(String transactionId, Long loanId, String failureReason) {
+        accountTransferRepository.lockIdempotencyKey(transactionId);
+        if (accountTransferRepository.findByTransactionId(transactionId).isPresent()) {
+            log.warn("Not rejecting dead-lettered disbursement because transfer already exists: transactionId={}",
+                    transactionId);
+            return;
+        }
+
+        if (outboxEventRepository.existsFailureResult(transactionId)) {
+            log.info("Failure result already queued for dead-lettered disbursement: transactionId={}", transactionId);
+            return;
+        }
+
+        var eventResult = new DisbursementResultEvent(transactionId, loanId, false, failureReason);
+        outboxEventRepository.save(new OutboxEvent(loanId, objectMapper.writeValueAsString(eventResult)));
+        log.warn("Queued failure result for dead-lettered disbursement: transactionId={}, loanId={}",
+                transactionId, loanId);
+    }
+
 }
